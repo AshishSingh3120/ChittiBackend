@@ -57,10 +57,11 @@ def ask(req: AskRequest, request: Request):
             import json
             import base64
             payload = json.dumps({
-                "model": "black-forest-labs/FLUX.1-schnell-Free",
+                "model": "black-forest-labs/FLUX.1-schnell",
                 "prompt": prompt,
-                "n": 1,
-                "size": "512x512",
+                "width": 512,
+                "height": 512,
+                "steps": 4,
                 "response_format": "b64_json"
             }).encode("utf-8")
             img_req = urllib.request.Request(
@@ -89,7 +90,7 @@ def ask(req: AskRequest, request: Request):
             }
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
-            return {"reply": f"Image error {e.code}: {err_body[:120]}", "image_url": ""}
+            return {"reply": f"Image error {e.code}: {err_body[:300]}", "image_url": ""}
         except Exception as e:
             return {"reply": f"Failed to generate image: {str(e)}", "image_url": ""}
    # 2. Real AI Text Reply
