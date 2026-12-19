@@ -29,7 +29,7 @@ def ask(req: AskRequest, request: Request):
         "show me", "picture of", "photo of", "image of", "img of"
     )
 
-    # 1. Image Generation
+    # 1. Image Generation (Hugging Face Free Tier)
     if any(k in lower_text for k in image_keywords):
         prompt = user_text
         for word in (
@@ -45,17 +45,28 @@ def ask(req: AskRequest, request: Request):
         if not prompt:
             prompt = user_text
 
-        encoded = urllib.parse.quote(prompt)
-        pollinations_url = f"https://image.pollinations.ai/prompt/{encoded}?nologo=true"
+        hf_token = os.environ.get("HF_TOKEN", "")
+        if not hf_token:
+            return {"reply": "HF_TOKEN is not set in Render Environment.", "image_url": ""}
+
+        hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
         filename = f"img_{int(time.time())}.jpg"
         filepath = os.path.join("static", filename)
 
         try:
+            import json
+            payload = json.dumps({"inputs": prompt}).encode("utf-8")
             img_req = urllib.request.Request(
-                pollinations_url,
-                headers={"User-Agent": "Mozilla/5.0"}
+                hf_url,
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {hf_token}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0"
+                },
+                method="POST"
             )
-            with urllib.request.urlopen(img_req, timeout=30) as response:
+            with urllib.request.urlopen(img_req, timeout=45) as response:
                 with open(filepath, "wb") as f:
                     f.write(response.read())
 
@@ -67,12 +78,11 @@ def ask(req: AskRequest, request: Request):
                 "reply": f"Here is your image of {prompt}.",
                 "image_url": f"{base_url}/static/{filename}"
             }
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            return {"reply": f"Image error {e.code}: {err_body[:120]}", "image_url": ""}
         except Exception as e:
-            return {
-                "reply": f"Failed to generate image: {str(e)}",
-                "image_url": ""
-            }
-
+            return {"reply": f"Failed to generate image: {str(e)}", "image_url": ""}
    # 2. Real AI Text Reply
     try:
         prompt = urllib.parse.quote(user_text)
