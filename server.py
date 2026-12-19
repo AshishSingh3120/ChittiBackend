@@ -1,35 +1,45 @@
+import os
+import time
+import json
+import base64
+import urllib.request
+import urllib.parse
+import urllib.error
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-import urllib.parse
-import urllib.request
-import urllib.error
-import os
-import time
 
 app = FastAPI()
 
 os.makedirs("static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-class AskRequest(BaseModel):
+
+class Query(BaseModel):
     text: str
+
 
 @app.get("/")
 def home():
-    return {"status": "Chitti 2.0 backend is live"}
+    return {"status": "ChittiBackend is running"}
+
 
 @app.post("/ask")
-def ask(req: AskRequest, request: Request):
-    user_text = req.text.strip()
+async def ask(query: Query, request: Request):
+    user_text = query.text.strip()
+    if not user_text:
+        return {"reply": "Please say or type something.", "image_url": ""}
+
     lower_text = user_text.lower()
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
 
     image_keywords = (
-        "generate", "create", "draw", "make an image", "make a picture",
-        "show me", "picture of", "photo of", "image of", "img of"
+        "generate an image", "generate image", "create an image", "create image",
+        "make an image", "make a picture", "show me a picture", "show me an image",
+        "draw", "picture of", "photo of", "image of"
     )
 
-    # 1. Image Generation (HF Together Router + Pollinations fallback)
+    # 1. Image Generation (Pollinations Direct URL - zero key/payload errors)
     if any(k in lower_text for k in image_keywords):
         prompt = user_text
         for word in (
@@ -45,35 +55,22 @@ def ask(req: AskRequest, request: Request):
         if not prompt:
             prompt = user_text
 
+        encoded_prompt = urllib.parse.quote(prompt)
+        img_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=512&height=512&nologo=true&seed={int(time.time())}"
         filename = f"img_{int(time.time())}.jpg"
         filepath = os.path.join("static", filename)
 
-        hf_token = os.environ.get("HF_TOKEN", "")
         try:
-            import json
-            import base64
-            hf_url = "https://router.huggingface.co/together/v1/images/generations"
-            payload = json.dumps({
-                "model": "black-forest-labs/FLUX.1-schnell",
-                "prompt": prompt,
-                "steps": 4,
-                "response_format": "b64_json"
-            }).encode("utf-8")
-            img_req = urllib.request.Request(
-                hf_url,
-                data=payload,
-                headers={
-                    "Authorization": f"Bearer {hf_token}",
-                    "Content-Type": "application/json",
-                    "User-Agent": "Mozilla/5.0"
-                },
-                method="POST"
+            req = urllib.request.Request(
+                img_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
             )
-            with urllib.request.urlopen(img_req, timeout=45) as response:
-                res_json = json.loads(response.read().decode("utf-8"))
-                img_bytes = base64.b64decode(res_json["data"][0]["b64_json"])
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = resp.read()
+                if len(data) < 1000:
+                    return {"reply": "Image server returned empty data.", "image_url": ""}
                 with open(filepath, "wb") as f:
-                    f.write(img_bytes)
+                    f.write(data)
 
             base_url = str(request.base_url).rstrip("/")
             if "onrender.com" in base_url and base_url.startswith("http://"):
@@ -83,22 +80,41 @@ def ask(req: AskRequest, request: Request):
                 "reply": f"Here is your image of {prompt}.",
                 "image_url": f"{base_url}/static/{filename}"
             }
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            return {"reply": f"Image error {e.code}: {err_body[:300]}", "image_url": ""}
         except Exception as e:
-            return {"reply": f"Failed to generate image: {str(e)}", "image_url": ""}
-   # 2. Real AI Text Reply
-    try:
-        prompt = urllib.parse.quote(user_text)
-        url = f"https://text.pollinations.ai/{prompt}?model=openai/gpt-4o-mini"
-        text_req = urllib.request.Request(url, headers={"User-Agent": "curl/8.0"})
-        with urllib.request.urlopen(text_req, timeout=25) as response:
-            ai_reply = response.read().decode("utf-8").strip()
+            return {"reply": f"Image error: {str(e)}", "image_url": ""}
 
-        return {"reply": ai_reply, "image_url": ""}
+    # 2. Text Chat (Hugging Face Router - uses your existing HF_TOKEN)
+    if not hf_token:
+        return {"reply": "HF_TOKEN is missing in Render Environment.", "image_url": ""}
+
+    try:
+        chat_url = "https://router.huggingface.co/v1/chat/completions"
+        payload = json.dumps({
+            "model": "meta-llama/Llama-3.2-3B-Instruct",
+            "messages": [
+                {"role": "system", "content": "You are Chitti 2.0, a helpful, concise voice assistant."},
+                {"role": "user", "content": user_text}
+            ],
+            "max_tokens": 250
+        }).encode("utf-8")
+
+        chat_req = urllib.request.Request(
+            chat_url,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {hf_token}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0"
+            },
+            method="POST"
+        )
+        with urllib.request.urlopen(chat_req, timeout=30) as response:
+            res_json = json.loads(response.read().decode("utf-8"))
+            ai_reply = res_json["choices"][0]["message"]["content"].strip()
+            return {"reply": ai_reply, "image_url": ""}
+
     except urllib.error.HTTPError as e:
-        error_body = e.read().decode("utf-8", errors="ignore")
-        return {"reply": f"AI error {e.code}: {error_body[:150]}", "image_url": ""}
+        err_body = e.read().decode("utf-8", errors="ignore")
+        return {"reply": f"Chat error {e.code}: {err_body[:200]}", "image_url": ""}
     except Exception as e:
-        return {"reply": f"AI error: {str(e)}", "image_url": ""}
+        return {"reply": f"Chat error: {str(e)}", "image_url": ""}
