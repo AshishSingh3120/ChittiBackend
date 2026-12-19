@@ -29,7 +29,7 @@ def ask(req: AskRequest, request: Request):
         "show me", "picture of", "photo of", "image of", "img of"
     )
 
-    # 1. Image Generation (Hugging Face Free Tier)
+    # 1. Image Generation (Hugging Face Router - FLUX.1-schnell-Free)
     if any(k in lower_text for k in image_keywords):
         prompt = user_text
         for word in (
@@ -49,13 +49,20 @@ def ask(req: AskRequest, request: Request):
         if not hf_token:
             return {"reply": "HF_TOKEN is not set in Render Environment.", "image_url": ""}
 
-        hf_url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+        hf_url = "https://router.huggingface.co/together/v1/images/generations"
         filename = f"img_{int(time.time())}.jpg"
         filepath = os.path.join("static", filename)
 
         try:
             import json
-            payload = json.dumps({"inputs": prompt}).encode("utf-8")
+            import base64
+            payload = json.dumps({
+                "model": "black-forest-labs/FLUX.1-schnell-Free",
+                "prompt": prompt,
+                "n": 1,
+                "size": "512x512",
+                "response_format": "b64_json"
+            }).encode("utf-8")
             img_req = urllib.request.Request(
                 hf_url,
                 data=payload,
@@ -67,8 +74,10 @@ def ask(req: AskRequest, request: Request):
                 method="POST"
             )
             with urllib.request.urlopen(img_req, timeout=45) as response:
+                res_json = json.loads(response.read().decode("utf-8"))
+                img_bytes = base64.b64decode(res_json["data"][0]["b64_json"])
                 with open(filepath, "wb") as f:
-                    f.write(response.read())
+                    f.write(img_bytes)
 
             base_url = str(request.base_url).rstrip("/")
             if "onrender.com" in base_url and base_url.startswith("http://"):
