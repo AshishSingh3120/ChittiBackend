@@ -34,9 +34,11 @@ async def ask(query: Query, request: Request):
     hf_token = os.environ.get("HF_TOKEN", "").strip()
 
     image_keywords = (
-        "generate an image", "generate image", "create an image", "create image",
-        "make an image", "make a picture", "show me a picture", "show me an image",
-        "draw", "picture of", "photo of", "image of"
+        "generate an image", "generate image", "generate a ", "generate ",
+        "create an image", "create image", "create a ",
+        "make an image", "make a picture", "make a photo",
+        "show me a picture", "show me an image",
+        "draw ", "picture of", "photo of", "image of"
     )
 
     # 1. Image Generation (Pollinations Direct URL - zero key/payload errors)
