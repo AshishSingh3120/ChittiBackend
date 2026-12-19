@@ -29,7 +29,7 @@ def ask(req: AskRequest, request: Request):
         "show me", "picture of", "photo of", "image of", "img of"
     )
 
-    # 1. Image Generation (Hugging Face Router - FLUX.1-schnell-Free)
+    # 1. Image Generation (HF Together Router + Pollinations fallback)
     if any(k in lower_text for k in image_keywords):
         prompt = user_text
         for word in (
@@ -45,22 +45,17 @@ def ask(req: AskRequest, request: Request):
         if not prompt:
             prompt = user_text
 
-        hf_token = os.environ.get("HF_TOKEN", "")
-        if not hf_token:
-            return {"reply": "HF_TOKEN is not set in Render Environment.", "image_url": ""}
-
-        hf_url = "https://router.huggingface.co/together/v1/images/generations"
         filename = f"img_{int(time.time())}.jpg"
         filepath = os.path.join("static", filename)
 
+        hf_token = os.environ.get("HF_TOKEN", "")
         try:
             import json
             import base64
+            hf_url = "https://router.huggingface.co/together/v1/images/generations"
             payload = json.dumps({
                 "model": "black-forest-labs/FLUX.1-schnell",
                 "prompt": prompt,
-                "width": 512,
-                "height": 512,
                 "steps": 4,
                 "response_format": "b64_json"
             }).encode("utf-8")
