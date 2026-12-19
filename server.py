@@ -73,10 +73,10 @@ def ask(req: AskRequest, request: Request):
                 "image_url": ""
             }
 
-    # 2. Real AI Text Reply
+   # 2. Real AI Text Reply
     try:
         prompt = urllib.parse.quote(user_text)
-        url = f"https://text.pollinations.ai/{prompt}"
+        url = f"https://text.pollinations.ai/{prompt}?model=openai/gpt-4o-mini"
         text_req = urllib.request.Request(url, headers={"User-Agent": "curl/8.0"})
         with urllib.request.urlopen(text_req, timeout=25) as response:
             ai_reply = response.read().decode("utf-8").strip()
