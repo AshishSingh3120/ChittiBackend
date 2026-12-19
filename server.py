@@ -91,7 +91,7 @@ async def ask(query: Query, request: Request):
     try:
         chat_url = "https://api.groq.com/openai/v1/chat/completions"
         payload = json.dumps({
-            "model": "llama-3.1-8b-instant",
+            "model": "llama-3.3-70b-versatile",
             "messages": [
                 {"role": "system", "content": "You are Chitti 2.0, a helpful, concise voice assistant."},
                 {"role": "user", "content": user_text}
