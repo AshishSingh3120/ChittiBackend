@@ -83,14 +83,15 @@ async def ask(query: Query, request: Request):
         except Exception as e:
             return {"reply": f"Image error: {str(e)}", "image_url": ""}
 
-    # 2. Text Chat (Hugging Face Router - uses your existing HF_TOKEN)
-    if not hf_token:
-        return {"reply": "HF_TOKEN is missing in Render Environment.", "image_url": ""}
+    # 2. Text Chat (Groq Free API - Llama 3.1 8B)
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not groq_key:
+        return {"reply": "GROQ_API_KEY is missing in Render Environment.", "image_url": ""}
 
     try:
-        chat_url = "https://router.huggingface.co/v1/chat/completions"
+        chat_url = "https://api.groq.com/openai/v1/chat/completions"
         payload = json.dumps({
-            "model": "meta-llama/Llama-3.2-3B-Instruct",
+            "model": "llama-3.1-8b-instant",
             "messages": [
                 {"role": "system", "content": "You are Chitti 2.0, a helpful, concise voice assistant."},
                 {"role": "user", "content": user_text}
@@ -102,7 +103,7 @@ async def ask(query: Query, request: Request):
             chat_url,
             data=payload,
             headers={
-                "Authorization": f"Bearer {hf_token}",
+                "Authorization": f"Bearer {groq_key}",
                 "Content-Type": "application/json",
                 "User-Agent": "Mozilla/5.0"
             },
